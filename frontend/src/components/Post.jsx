@@ -88,8 +88,23 @@ function Post({ post, user, onPostUpdated }) {
   const [showComments, setShowComments] = useState(false);
   const [commentText, setCommentText] = useState('');
   const [submitting, setSubmitting] = useState(false);
+  const [viewed, setViewed] = useState(false);
 
   const isLiked = post.likes?.some(like => like.userId === user.id);
+
+  const handleView = async () => {
+    if (viewed) return;
+    try {
+      const updatedPost = await api.getPost(post.id);
+      setViewed(true);
+      onPostUpdated({
+        ...post,
+        views: updatedPost.views
+      });
+    } catch (err) {
+      console.error('Failed to track view:', err);
+    }
+  };
 
   const handleLike = async () => {
     try {
@@ -141,7 +156,7 @@ function Post({ post, user, onPostUpdated }) {
         <span style={styles.date}>{formatDate(post.createdAt)}</span>
       </div>
 
-      <div style={styles.content}>{post.content}</div>
+      <div style={{...styles.content, cursor: 'pointer'}} onClick={handleView}>{post.content}</div>
 
       <div style={styles.stats}>
         <span>{post.likesCount || 0} likes</span>
