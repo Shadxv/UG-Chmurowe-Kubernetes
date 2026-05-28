@@ -36,10 +36,10 @@ if [ "$1" == "--local" ]; then
 
     echo ""
     echo ">>> Updating manifests for local images..."
-    sed -i.bak 's|ghcr.io/shadxv/ug-chmurowe-kubernetes/backend:latest|social-app/backend:local|g' k8s/backend.yaml
-    sed -i.bak 's|ghcr.io/shadxv/ug-chmurowe-kubernetes/frontend:latest|social-app/frontend:local|g' k8s/frontend.yaml
-    sed -i.bak 's|imagePullPolicy: Always|imagePullPolicy: IfNotPresent|g' k8s/backend.yaml k8s/frontend.yaml
-    rm -f k8s/*.bak
+    sed -i.bak 's|ghcr.io/shadxv/ug-chmurowe-kubernetes/backend:latest|social-app/backend:local|g' k8s/base/backend.yaml
+    sed -i.bak 's|ghcr.io/shadxv/ug-chmurowe-kubernetes/frontend:latest|social-app/frontend:local|g' k8s/base/frontend.yaml
+    sed -i.bak 's|imagePullPolicy: Always|imagePullPolicy: IfNotPresent|g' k8s/base/backend.yaml k8s/base/frontend.yaml
+    rm -f k8s/base/*.bak
 else
     echo ""
     echo ">>> Using images from GHCR (ghcr.io/shadxv/ug-chmurowe-kubernetes)"
@@ -49,11 +49,11 @@ fi
 # Apply manifests
 echo ""
 echo ">>> Applying Kubernetes manifests..."
-kubectl apply -f k8s/namespace.yaml
-kubectl apply -f k8s/configmap.yaml
+kubectl apply -f k8s/base/namespace.yaml
+kubectl apply -f k8s/base/configmap.yaml
 kubectl apply -f k8s/secret.yaml
-kubectl apply -f k8s/postgres.yaml
-kubectl apply -f k8s/redis.yaml
+kubectl apply -f k8s/base/postgres.yaml
+kubectl apply -f k8s/base/redis.yaml
 
 echo ""
 echo ">>> Waiting for database..."
@@ -62,11 +62,11 @@ kubectl wait --for=condition=ready pod -l app=redis -n social-app --timeout=60s
 
 echo ""
 echo ">>> Applying remaining manifests..."
-kubectl apply -f k8s/backend.yaml
-kubectl apply -f k8s/frontend.yaml
-kubectl apply -f k8s/ingress.yaml
-kubectl apply -f k8s/network-policy.yaml
-kubectl apply -f k8s/pdb.yaml
+kubectl apply -f k8s/base/backend.yaml
+kubectl apply -f k8s/base/frontend.yaml
+kubectl apply -f k8s/base/ingress.yaml
+kubectl apply -f k8s/base/network-policy.yaml
+kubectl apply -f k8s/base/pdb.yaml
 
 echo ""
 echo ">>> Waiting for deployments..."

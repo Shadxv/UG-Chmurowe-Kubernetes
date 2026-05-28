@@ -24,9 +24,10 @@ patches:
     target:
       kind: Deployment
       name: backend
-
-configMapGenerator:
-  - name: app-config
-    behavior: merge
-    literals:
-      - NODE_ENV=production
+  - patch: |-
+      - op: replace
+        path: /data/NODE_ENV
+        value: production
+    target:
+      kind: ConfigMap
+      name: app-config
