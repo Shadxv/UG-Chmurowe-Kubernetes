@@ -7,14 +7,11 @@ resources:
 namePrefix: prod-
 
 patches:
+  # Backend - 3 replicas and more resources for prod
   - patch: |-
       - op: replace
         path: /spec/replicas
         value: 3
-    target:
-      kind: Deployment
-      name: backend
-  - patch: |-
       - op: replace
         path: /spec/template/spec/containers/0/resources/limits/memory
         value: 512Mi
@@ -24,10 +21,48 @@ patches:
     target:
       kind: Deployment
       name: backend
+
+  # Backend - fix service names in initContainers
+  - patch: |-
+      - op: replace
+        path: /spec/template/spec/initContainers/0/command
+        value: ['sh', '-c', 'until nc -z prod-postgres-svc 5432; do echo waiting for postgres; sleep 2; done']
+      - op: replace
+        path: /spec/template/spec/initContainers/1/command
+        value: ['sh', '-c', 'until nc -z prod-redis-svc 6379; do echo waiting for redis; sleep 2; done']
+    target:
+      kind: Deployment
+      name: backend
+
+  # ConfigMap - prod settings and fix service hostnames
   - patch: |-
       - op: replace
         path: /data/NODE_ENV
         value: production
+      - op: replace
+        path: /data/POSTGRES_HOST
+        value: prod-postgres-svc
+      - op: replace
+        path: /data/REDIS_HOST
+        value: prod-redis-svc
     target:
       kind: ConfigMap
       name: app-config
+
+  # Postgres - keep secret name without prefix
+  - patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/env/2/valueFrom/secretKeyRef/name
+        value: app-secrets
+    target:
+      kind: StatefulSet
+      name: postgres
+
+  # Backend - keep secret name without prefix
+  - patch: |-
+      - op: replace
+        path: /spec/template/spec/containers/0/envFrom/1/secretRef/name
+        value: app-secrets
+    target:
+      kind: Deployment
+      name: backend
