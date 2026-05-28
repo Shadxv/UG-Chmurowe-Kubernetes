@@ -1,0 +1,43 @@
+apiVersion: batch/v1
+kind: Job
+metadata:
+  name: db-migrate
+  namespace: social-app
+spec:
+  ttlSecondsAfterFinished: 300
+  template:
+    spec:
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 1001
+        fsGroup: 1001
+      initContainers:
+        - name: wait-for-postgres
+          image: busybox:1.36
+          command: ['sh', '-c', 'until nc -z postgres-svc 5432; do echo waiting for postgres; sleep 2; done']
+          securityContext:
+            runAsNonRoot: true
+            runAsUser: 1001
+            allowPrivilegeEscalation: false
+      containers:
+        - name: migrate
+          image: ghcr.io/REPO_OWNER/REPO_NAME/backend:IMAGE_TAG
+          command: ['node', '-e', "
+            const { sequelize } = require('./src/models');
+            sequelize.sync({ force: false }).then(() => {
+              console.log('Database synced successfully');
+              process.exit(0);
+            }).catch(err => {
+              console.error('Database sync failed:', err);
+              process.exit(1);
+            });
+          "]
+          envFrom:
+            - configMapRef:
+                name: app-config
+            - secretRef:
+                name: app-secrets
+          securityContext:
+            allowPrivilegeEscalation: false
+      restartPolicy: OnFailure
+  backoffLimit: 3
