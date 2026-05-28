@@ -52,10 +52,10 @@ Po zalogowaniu przez Google OAuth użytkownik może:
 
 ### 1. Wymagania
 
-- Docker
+- Docker (uruchomiony!)
 - k3d
 - kubectl
-- Node.js 20+ (do lokalnego development)
+- Node.js 20+
 
 ### 2. Konfiguracja Google OAuth
 
@@ -69,14 +69,27 @@ Po zalogowaniu przez Google OAuth użytkownik może:
    http://localhost:8080/api/auth/google/callback
    ```
 7. Skopiuj **Client ID** i **Client Secret**
-8. Zaktualizuj `k8s/secret.yaml`:
-   ```yaml
-   GOOGLE_CLIENT_ID: "twoj_client_id"
-   GOOGLE_CLIENT_SECRET: "twoj_client_secret"
-   ```
 
-### 3. Uruchomienie
+### 3. Utwórz plik secrets
 
+```bash
+cp k8s/secret.yaml.example k8s/secret.yaml
+```
+
+Edytuj `k8s/secret.yaml` i wpisz:
+- `GOOGLE_CLIENT_ID` - z Google Console
+- `GOOGLE_CLIENT_SECRET` - z Google Console
+- `POSTGRES_PASSWORD` - wymyśl hasło
+- `SESSION_SECRET` - wymyśl długi random string
+
+### 4. Uruchom aplikację
+
+**Opcja A - Skrypt automatyczny:**
+```bash
+./scripts/local-setup.sh
+```
+
+**Opcja B - Ręcznie:**
 ```bash
 # Utwórz klaster
 k3d cluster create social-app --port "8080:80@loadbalancer"
@@ -85,16 +98,8 @@ k3d cluster create social-app --port "8080:80@loadbalancer"
 docker build -t social-app/backend:local ./backend
 docker build -t social-app/frontend:local ./frontend
 
-# Załaduj obrazy do klastra
+# Załaduj obrazy do k3d
 k3d image import social-app/backend:local social-app/frontend:local -c social-app
-
-# Zaktualizuj manifesty
-sed -i '' 's|ghcr.io/REPO_OWNER/REPO_NAME/backend:IMAGE_TAG|social-app/backend:local|g' k8s/backend.yaml k8s/init-job.yaml
-sed -i '' 's|ghcr.io/REPO_OWNER/REPO_NAME/frontend:IMAGE_TAG|social-app/frontend:local|g' k8s/frontend.yaml
-
-# Utwórz secret z prawdziwymi wartościami (NIE COMMITUJ DO REPO!)
-cp k8s/secret.yaml.example k8s/secret.yaml
-# Edytuj k8s/secret.yaml i wpisz prawdziwe wartości
 
 # Zastosuj manifesty
 kubectl apply -f k8s/namespace.yaml
@@ -107,7 +112,6 @@ kubectl apply -f k8s/redis.yaml
 kubectl wait --for=condition=ready pod -l app=postgres -n social-app --timeout=120s
 
 # Zastosuj resztę
-kubectl apply -f k8s/init-job.yaml
 kubectl apply -f k8s/backend.yaml
 kubectl apply -f k8s/frontend.yaml
 kubectl apply -f k8s/ingress.yaml
@@ -118,7 +122,7 @@ kubectl apply -f k8s/pdb.yaml
 kubectl get all -n social-app
 ```
 
-### 4. Dostęp do aplikacji
+### 5. Dostęp do aplikacji
 
 Otwórz http://localhost:8080
 
@@ -148,7 +152,7 @@ Otwórz http://localhost:8080
 ├── k8s/                    # Kubernetes manifests
 │   ├── namespace.yaml
 │   ├── configmap.yaml
-│   ├── secret.yaml
+│   ├── secret.yaml.example # TEMPLATE - skopiuj do secret.yaml
 │   ├── postgres.yaml       # StatefulSet + PVC + Service
 │   ├── redis.yaml          # Deployment + Service
 │   ├── backend.yaml        # Deployment + Service
@@ -156,7 +160,11 @@ Otwórz http://localhost:8080
 │   ├── ingress.yaml
 │   ├── network-policy.yaml
 │   ├── pdb.yaml
-│   └── init-job.yaml       # DB migration job
+│   └── base/               # Kustomize base
+│   └── overlays/           # Kustomize overlays (dev/prod)
+│
+├── scripts/
+│   └── local-setup.sh      # Skrypt do lokalnego uruchomienia
 │
 ├── .github/
 │   └── workflows/
@@ -179,6 +187,7 @@ Pipeline w GitHub Actions wykonuje:
    - Push to GHCR
 
 2. **Deploy** (tylko main branch)
+   - Tworzy Secret z GitHub Secrets
    - Update image tags w manifestach
    - `kubectl apply` wszystkich manifestów
    - `kubectl rollout status` - weryfikacja deployment

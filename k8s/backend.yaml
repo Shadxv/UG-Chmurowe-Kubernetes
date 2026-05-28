@@ -43,7 +43,7 @@ spec:
             allowPrivilegeEscalation: false
       containers:
         - name: backend
-          image: ghcr.io/REPO_OWNER/REPO_NAME/backend:IMAGE_TAG
+          image: ghcr.io/shadxv/ug-chmurowe-kubernetes/backend:latest
           imagePullPolicy: Always
           ports:
             - containerPort: 3000

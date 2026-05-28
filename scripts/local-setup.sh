@@ -23,23 +23,28 @@ echo ""
 echo ">>> Creating k3d cluster..."
 k3d cluster create social-app --port "8080:80@loadbalancer" 2>/dev/null || echo "Cluster already exists"
 
-# Build images
-echo ""
-echo ">>> Building Docker images..."
-docker build -t social-app/backend:local ./backend
-docker build -t social-app/frontend:local ./frontend
+# Check if --local flag is passed for local build
+if [ "$1" == "--local" ]; then
+    echo ""
+    echo ">>> Building Docker images locally..."
+    docker build -t social-app/backend:local ./backend
+    docker build -t social-app/frontend:local ./frontend
 
-# Import images to k3d
-echo ""
-echo ">>> Importing images to k3d..."
-k3d image import social-app/backend:local social-app/frontend:local -c social-app
+    echo ""
+    echo ">>> Importing images to k3d..."
+    k3d image import social-app/backend:local social-app/frontend:local -c social-app
 
-# Update manifests to use local images
-echo ""
-echo ">>> Updating manifests for local images..."
-sed -i.bak 's|ghcr.io/REPO_OWNER/REPO_NAME/backend:IMAGE_TAG|social-app/backend:local|g' k8s/backend.yaml k8s/init-job.yaml
-sed -i.bak 's|ghcr.io/REPO_OWNER/REPO_NAME/frontend:IMAGE_TAG|social-app/frontend:local|g' k8s/frontend.yaml
-rm -f k8s/*.bak
+    echo ""
+    echo ">>> Updating manifests for local images..."
+    sed -i.bak 's|ghcr.io/shadxv/ug-chmurowe-kubernetes/backend:latest|social-app/backend:local|g' k8s/backend.yaml
+    sed -i.bak 's|ghcr.io/shadxv/ug-chmurowe-kubernetes/frontend:latest|social-app/frontend:local|g' k8s/frontend.yaml
+    sed -i.bak 's|imagePullPolicy: Always|imagePullPolicy: IfNotPresent|g' k8s/backend.yaml k8s/frontend.yaml
+    rm -f k8s/*.bak
+else
+    echo ""
+    echo ">>> Using images from GHCR (ghcr.io/shadxv/ug-chmurowe-kubernetes)"
+    echo "    (use --local flag to build locally instead)"
+fi
 
 # Apply manifests
 echo ""
@@ -57,7 +62,6 @@ kubectl wait --for=condition=ready pod -l app=redis -n social-app --timeout=60s
 
 echo ""
 echo ">>> Applying remaining manifests..."
-kubectl apply -f k8s/init-job.yaml
 kubectl apply -f k8s/backend.yaml
 kubectl apply -f k8s/frontend.yaml
 kubectl apply -f k8s/ingress.yaml

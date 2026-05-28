@@ -19,7 +19,7 @@ spec:
         fsGroup: 1001
       containers:
         - name: frontend
-          image: ghcr.io/REPO_OWNER/REPO_NAME/frontend:IMAGE_TAG
+          image: ghcr.io/shadxv/ug-chmurowe-kubernetes/frontend:latest
           imagePullPolicy: Always
           ports:
             - containerPort: 8080

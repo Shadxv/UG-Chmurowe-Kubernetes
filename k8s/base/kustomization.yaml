@@ -4,7 +4,6 @@ kind: Kustomization
 resources:
   - ../namespace.yaml
   - ../configmap.yaml
-  - ../secret.yaml
   - ../postgres.yaml
   - ../redis.yaml
   - ../backend.yaml
@@ -12,4 +11,3 @@ resources:
   - ../ingress.yaml
   - ../network-policy.yaml
   - ../pdb.yaml
-  - ../init-job.yaml

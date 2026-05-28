@@ -12,47 +12,36 @@
 ## 1. Uruchomienie klastra (k3d)
 
 ```bash
-# Utwórz klaster k3d z load balancerem
-k3d cluster create social-app --port "8080:80@loadbalancer"
+# 1. Upewnij się że Docker jest uruchomiony!
+docker info
 
-# Zweryfikuj że klaster działa
-kubectl cluster-info
-kubectl get nodes
-
-# Utwórz secret z prawdziwymi wartościami (NIE COMMITUJ!)
+# 2. Utwórz plik secret (NIE COMMITUJ DO REPO!)
 cp k8s/secret.yaml.example k8s/secret.yaml
 # Edytuj k8s/secret.yaml z prawdziwymi wartościami (Google OAuth, hasła)
 
-# Zastosuj manifesty (w kolejności)
+# 3. Uruchom skrypt setup (rekomendowane)
+./scripts/local-setup.sh
+
+# LUB ręcznie:
+k3d cluster create social-app --port "8080:80@loadbalancer"
+docker build -t social-app/backend:local ./backend
+docker build -t social-app/frontend:local ./frontend
+k3d image import social-app/backend:local social-app/frontend:local -c social-app
 kubectl apply -f k8s/namespace.yaml
 kubectl apply -f k8s/configmap.yaml
 kubectl apply -f k8s/secret.yaml
 kubectl apply -f k8s/postgres.yaml
 kubectl apply -f k8s/redis.yaml
-
-# Poczekaj na bazę danych
 kubectl wait --for=condition=ready pod -l app=postgres -n social-app --timeout=120s
-kubectl wait --for=condition=ready pod -l app=redis -n social-app --timeout=60s
-
-# Zbuduj i załaduj obrazy lokalnie (bez CI/CD)
-docker build -t social-app/backend:local ./backend
-docker build -t social-app/frontend:local ./frontend
-k3d image import social-app/backend:local social-app/frontend:local -c social-app
-
-# Zaktualizuj manifesty na lokalne obrazy
-sed -i '' 's|ghcr.io/REPO_OWNER/REPO_NAME/backend:IMAGE_TAG|social-app/backend:local|g' k8s/backend.yaml k8s/init-job.yaml
-sed -i '' 's|ghcr.io/REPO_OWNER/REPO_NAME/frontend:IMAGE_TAG|social-app/frontend:local|g' k8s/frontend.yaml
-
-# Zastosuj pozostałe manifesty
-kubectl apply -f k8s/init-job.yaml
 kubectl apply -f k8s/backend.yaml
 kubectl apply -f k8s/frontend.yaml
 kubectl apply -f k8s/ingress.yaml
 kubectl apply -f k8s/network-policy.yaml
 kubectl apply -f k8s/pdb.yaml
 
-# Sprawdź status
+# 4. Sprawdź status
 kubectl get all -n social-app
+# Oczekiwane: wszystkie pody Running, backend 2/2, frontend 1/1
 ```
 
 ---
@@ -68,7 +57,7 @@ ls -la k8s/
 **Oczekiwane pliki:**
 - `namespace.yaml` - Namespace
 - `configmap.yaml` - ConfigMap
-- `secret.yaml` - Secret
+- `secret.yaml.example` - Secret (template)
 - `postgres.yaml` - StatefulSet + PVC + Service
 - `redis.yaml` - Deployment + Service
 - `backend.yaml` - Deployment + Service
@@ -76,7 +65,6 @@ ls -la k8s/
 - `ingress.yaml` - Ingress
 - `network-policy.yaml` - NetworkPolicy
 - `pdb.yaml` - PodDisruptionBudget
-- `init-job.yaml` - Job (migracja DB)
 
 ---
 
@@ -89,7 +77,7 @@ kubectl get deploy backend -n social-app -o wide
 
 # Sprawdź strategię aktualizacji
 kubectl describe deploy backend -n social-app | grep -A5 "RollingUpdateStrategy"
-# Oczekiwane: RollingUpdateStrategy: 25% max unavailable, 25% max surge
+# Oczekiwane: RollingUpdateStrategy z maxUnavailable i maxSurge
 
 # Sprawdź status rollout
 kubectl rollout status deploy/backend -n social-app
@@ -159,8 +147,6 @@ grep -r "password" backend/src/ frontend/src/ --include="*.js" --include="*.jsx"
 # Sprawdź że secret.yaml NIE jest w repo (tylko example)
 ls k8s/secret.yaml*
 # Oczekiwane: tylko secret.yaml.example (secret.yaml jest w .gitignore)
-
-# W CI/CD secrety są tworzone z GitHub Secrets (patrz .github/workflows/ci-cd.yaml)
 ```
 
 ---
@@ -183,20 +169,16 @@ kubectl describe pod -l app=backend -n social-app | grep -A5 "Limits:\|Requests:
 
 ---
 
-### 2.7 SecurityContext + initContainer/Job (3.2 pkt)
+### 2.7 SecurityContext + initContainer (3.2 pkt)
 
 ```bash
 # Sprawdź SecurityContext
 kubectl describe pod -l app=backend -n social-app | grep -A3 "Security Context"
 # Oczekiwane: runAsNonRoot: true, runAsUser: 1001
 
-# Sprawdź Job migracji
-kubectl get jobs -n social-app
-# Oczekiwane: db-migrate   1/1
-
-# Logi z migracji
-kubectl logs job/db-migrate -n social-app
-# Oczekiwane: "Database synced successfully"
+# Sprawdź initContainers (wait-for-postgres, wait-for-redis)
+kubectl describe pod -l app=backend -n social-app | grep -A5 "Init Containers"
+# Oczekiwane: wait-for-postgres, wait-for-redis
 ```
 
 ---
@@ -217,8 +199,9 @@ cat .github/workflows/ci-cd.yaml | grep -E "npm (ci|test|build)|docker.*push|kub
 4. ✅ Build frontend (npm run build)
 5. ✅ Build Docker images
 6. ✅ Push to GHCR
-7. ✅ kubectl apply manifests
-8. ✅ kubectl rollout status
+7. ✅ Create Secret from GitHub Secrets
+8. ✅ kubectl apply manifests
+9. ✅ kubectl rollout status
 
 ---
 
@@ -266,9 +249,6 @@ kubectl kustomize k8s/overlays/dev | head -50
 # Podgląd prod overlay
 kubectl kustomize k8s/overlays/prod | head -50
 # Oczekiwane: namePrefix: prod-, replicas: 3
-
-# Deploy z Kustomize (alternatywnie do kubectl apply -f)
-kubectl apply -k k8s/overlays/dev
 ```
 
 ---
@@ -280,6 +260,7 @@ kubectl apply -k k8s/overlays/dev
 kubectl port-forward svc/backend-svc 3000:3000 -n social-app &
 curl http://localhost:3000/api/metrics
 # Oczekiwane: metryki w formacie Prometheus (http_requests_total, process_cpu_seconds_total, etc.)
+pkill -f "port-forward"
 ```
 
 **Adnotacje Prometheus w podach:**
@@ -358,8 +339,9 @@ curl http://localhost:8080/api/posts
 kubectl get deploy redis -n social-app
 # Oczekiwane: READY 1/1
 
-# Test połączenia Redis
-kubectl exec -it deploy/backend -n social-app -- sh -c 'wget -qO- redis-svc:6379 || echo "Redis port reachable"'
+# Sprawdź logi backend - połączenie z Redis
+kubectl logs -l app=backend -n social-app | grep -i redis
+# Oczekiwane: "Connected to Redis"
 
 # Redis przechowuje:
 # - Sesje użytkowników (connect-redis)
@@ -379,7 +361,7 @@ kubectl exec -it deploy/backend -n social-app -- sh -c 'wget -qO- redis-svc:6379
 | | Komunikacja Service + Ingress | 4.0 |
 | | ConfigMap + Secret | 3.2 |
 | | Probes + Resources | 4.0 |
-| | SecurityContext + initContainer/Job | 3.2 |
+| | SecurityContext + initContainer | 3.2 |
 | | CI/CD Workflow | 4.0 |
 | **Rzeczy dodatkowe** | | |
 | | NetworkPolicy | 1.0 |
