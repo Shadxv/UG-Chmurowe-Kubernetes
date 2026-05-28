@@ -34,13 +34,13 @@ jobs:
       - name: Install and test backend
         working-directory: backend
         run: |
-          npm ci
+          npm install
           npm test
 
       - name: Install and build frontend
         working-directory: frontend
         run: |
-          npm ci
+          npm install
           npm run build
           npm test
 
