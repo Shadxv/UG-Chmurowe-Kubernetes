@@ -404,6 +404,7 @@ UPDATE users SET role='admin' WHERE email='twoj@email.com';
 | `POST /api/posts/:id/like` | `requireAuth` | user, admin |
 | `POST /api/posts/:id/comments` | `requireAuth` | user, admin |
 | `DELETE /api/posts/:id` | `requireAuth` | owner lub admin |
+| `DELETE /api/posts/:postId/comments/:commentId` | `requireAuth` | owner lub admin |
 | `GET /api/admin/users` | `requireRole('admin')` | admin only |
 | `PATCH /api/admin/users/:id/role` | `requireRole('admin')` | admin only |
 

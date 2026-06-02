@@ -182,4 +182,26 @@ router.delete('/:id', requireAuth, async (req, res) => {
   }
 });
 
+router.delete('/:postId/comments/:commentId', requireAuth, async (req, res) => {
+  try {
+    const comment = await Comment.findByPk(req.params.commentId);
+    if (!comment) {
+      return res.status(404).json({ error: 'Comment not found' });
+    }
+
+    const isOwner = comment.userId === req.user.id;
+    const isAdmin = req.user.role === 'admin';
+
+    if (!isOwner && !isAdmin) {
+      return res.status(403).json({ error: 'Forbidden - you can only delete your own comments' });
+    }
+
+    await comment.destroy();
+    res.json({ message: 'Comment deleted successfully' });
+  } catch (err) {
+    console.error('Error deleting comment:', err);
+    res.status(500).json({ error: 'Failed to delete comment' });
+  }
+});
+
 module.exports = router;

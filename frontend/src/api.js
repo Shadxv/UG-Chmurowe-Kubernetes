@@ -60,6 +60,14 @@ export const api = {
     return res.json();
   },
 
+  async deleteComment(postId, commentId) {
+    const res = await fetch(`${API_BASE}/posts/${postId}/comments/${commentId}`, {
+      method: 'DELETE',
+      credentials: 'include'
+    });
+    return res.json();
+  },
+
   async getUsers() {
     const res = await fetch(`${API_BASE}/admin/users`, { credentials: 'include' });
     if (!res.ok) throw new Error('Forbidden');

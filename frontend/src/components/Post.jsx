@@ -68,7 +68,18 @@ const styles = {
   },
   commentAuthor: {
     fontWeight: 'bold',
-    fontSize: '13px'
+    fontSize: '13px',
+    display: 'flex',
+    justifyContent: 'space-between',
+    alignItems: 'center'
+  },
+  deleteCommentBtn: {
+    background: 'none',
+    border: 'none',
+    color: '#c62828',
+    cursor: 'pointer',
+    fontSize: '12px',
+    padding: '2px 6px'
   },
   commentContent: {
     fontSize: '14px',
@@ -155,6 +166,23 @@ function Post({ post, user, onPostUpdated, onPostDeleted }) {
     }
   };
 
+  const handleDeleteComment = async (commentId) => {
+    if (!window.confirm('Delete this comment?')) return;
+    try {
+      await api.deleteComment(post.id, commentId);
+      onPostUpdated({
+        ...post,
+        comments: post.comments.filter(c => c.id !== commentId)
+      });
+    } catch (err) {
+      console.error('Failed to delete comment:', err);
+    }
+  };
+
+  const canDeleteComment = (comment) => {
+    return user.role === 'admin' || comment.author?.id === user.id;
+  };
+
   const formatDate = (dateStr) => {
     return new Date(dateStr).toLocaleDateString('en-US', {
       month: 'short',
@@ -207,7 +235,15 @@ function Post({ post, user, onPostUpdated, onPostDeleted }) {
           {post.comments?.map(comment => (
             <div key={comment.id} style={styles.comment}>
               <div style={styles.commentAuthor}>
-                {comment.author?.name || 'Unknown'}
+                <span>{comment.author?.name || 'Unknown'}</span>
+                {canDeleteComment(comment) && (
+                  <button
+                    style={styles.deleteCommentBtn}
+                    onClick={() => handleDeleteComment(comment.id)}
+                  >
+                    Delete
+                  </button>
+                )}
               </div>
               <div style={styles.commentContent}>{comment.content}</div>
             </div>
