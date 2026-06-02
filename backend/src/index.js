@@ -10,6 +10,7 @@ const { sequelize } = require('./models');
 const healthRoutes = require('./routes/health');
 const authRoutes = require('./routes/auth');
 const postsRoutes = require('./routes/posts');
+const adminRoutes = require('./routes/admin');
 const { router: metricsRoutes, metricsMiddleware } = require('./routes/metrics');
 
 const app = express();
@@ -46,6 +47,7 @@ app.use(passport.session());
 app.use('/api', healthRoutes);
 app.use('/api/auth', authRoutes);
 app.use('/api/posts', postsRoutes);
+app.use('/api/admin', adminRoutes);
 app.use('/api/metrics', metricsRoutes);
 
 app.use((err, req, res, next) => {

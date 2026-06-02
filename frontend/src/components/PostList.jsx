@@ -11,7 +11,7 @@ const styles = {
   }
 };
 
-function PostList({ posts, user, onPostUpdated }) {
+function PostList({ posts, user, onPostUpdated, onPostDeleted }) {
   if (posts.length === 0) {
     return (
       <div style={styles.empty}>
@@ -28,6 +28,7 @@ function PostList({ posts, user, onPostUpdated }) {
           post={post}
           user={user}
           onPostUpdated={onPostUpdated}
+          onPostDeleted={onPostDeleted}
         />
       ))}
     </div>

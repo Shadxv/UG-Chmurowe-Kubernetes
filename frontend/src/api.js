@@ -50,5 +50,30 @@ export const api = {
       method: 'POST',
       credentials: 'include'
     });
+  },
+
+  async deletePost(id) {
+    const res = await fetch(`${API_BASE}/posts/${id}`, {
+      method: 'DELETE',
+      credentials: 'include'
+    });
+    return res.json();
+  },
+
+  async getUsers() {
+    const res = await fetch(`${API_BASE}/admin/users`, { credentials: 'include' });
+    if (!res.ok) throw new Error('Forbidden');
+    return res.json();
+  },
+
+  async updateUserRole(userId, role) {
+    const res = await fetch(`${API_BASE}/admin/users/${userId}/role`, {
+      method: 'PATCH',
+      headers: { 'Content-Type': 'application/json' },
+      credentials: 'include',
+      body: JSON.stringify({ role })
+    });
+    if (!res.ok) throw new Error('Forbidden');
+    return res.json();
   }
 };

@@ -37,6 +37,14 @@ const styles = {
     border: 'none',
     borderRadius: '4px',
     cursor: 'pointer'
+  },
+  adminBadge: {
+    background: '#4caf50',
+    color: 'white',
+    padding: '2px 8px',
+    borderRadius: '4px',
+    fontSize: '12px',
+    marginLeft: '8px'
   }
 };
 
@@ -77,6 +85,10 @@ function App() {
     setPosts(posts.map(p => p.id === updatedPost.id ? updatedPost : p));
   };
 
+  const handlePostDeleted = (postId) => {
+    setPosts(posts.filter(p => p.id !== postId));
+  };
+
   if (loading) {
     return <div style={styles.container}>Loading...</div>;
   }
@@ -87,7 +99,10 @@ function App() {
         <h1 style={styles.title}>Social App</h1>
         {user ? (
           <div style={styles.userInfo}>
-            <span>Hello, {user.name}</span>
+            <span>
+              Hello, {user.name}
+              {user.role === 'admin' && <span style={styles.adminBadge}>ADMIN</span>}
+            </span>
             <button style={styles.logoutBtn} onClick={handleLogout}>
               Logout
             </button>
@@ -104,6 +119,7 @@ function App() {
             posts={posts}
             user={user}
             onPostUpdated={handlePostUpdated}
+            onPostDeleted={handlePostDeleted}
           />
         </>
       )}

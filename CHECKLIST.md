@@ -350,7 +350,148 @@ kubectl logs -l app=backend -n social-app | grep -i redis
 
 ---
 
-## 5. Podsumowanie punktacji
+## 5. Wymagania OAuth 2.0 / Security (drugi przedmiot)
+
+### 5.1 Backend zabezpieczony OAuth 2.0
+
+```bash
+# Sprawdź konfigurację OAuth
+curl http://localhost:8080/api/auth/oauth-info
+# Oczekiwane:
+# {
+#   "provider": "Google OAuth 2.0",
+#   "flow": "Authorization Code with PKCE",
+#   "pkce_enabled": true,
+#   ...
+# }
+```
+
+---
+
+### 5.2 Endpoint z kontrolą ról (min. 1)
+
+```bash
+# Admin endpoints - wymaga roli admin:
+curl http://localhost:8080/api/admin/users \
+  -H "Cookie: connect.sid=YOUR_SESSION_COOKIE"
+# Dla usera: 403 Forbidden
+# Dla admina: lista użytkowników
+
+# Zmiana roli użytkownika (tylko admin):
+curl -X PATCH http://localhost:8080/api/admin/users/1/role \
+  -H "Content-Type: application/json" \
+  -H "Cookie: connect.sid=ADMIN_SESSION_COOKIE" \
+  -d '{"role":"admin"}'
+```
+
+**Jak nadać sobie rolę admina (do testów):**
+```bash
+# Połącz się z bazą
+kubectl exec -it postgres-0 -n social-app -- psql -U postgres -d socialapp
+
+# Ustaw rolę admin dla użytkownika
+UPDATE users SET role='admin' WHERE email='twoj@email.com';
+\q
+```
+
+---
+
+### 5.3 Zabezpieczone endpointy (min. 4)
+
+| Endpoint | Zabezpieczenie | Rola |
+|----------|---------------|------|
+| `POST /api/posts` | `requireAuth` | user, admin |
+| `POST /api/posts/:id/like` | `requireAuth` | user, admin |
+| `POST /api/posts/:id/comments` | `requireAuth` | user, admin |
+| `DELETE /api/posts/:id` | `requireAuth` | owner lub admin |
+| `GET /api/admin/users` | `requireRole('admin')` | admin only |
+| `PATCH /api/admin/users/:id/role` | `requireRole('admin')` | admin only |
+
+```bash
+# Test bez autoryzacji - zwraca 401
+curl -X POST http://localhost:8080/api/posts \
+  -H "Content-Type: application/json" \
+  -d '{"content":"test"}'
+# Oczekiwane: {"error":"Unauthorized"}
+
+# Test usunięcia cudzego posta jako user - zwraca 403
+# (tylko właściciel lub admin może usunąć)
+```
+
+---
+
+### 5.4 Niezabezpieczone endpointy (min. 1)
+
+| Endpoint | Opis |
+|----------|------|
+| `GET /api/health` | Health check |
+| `GET /api/ready` | Readiness check |
+| `GET /api/metrics` | Prometheus metrics |
+| `GET /api/posts` | Lista postów (publiczna) |
+| `GET /api/posts/:id` | Szczegóły posta (publiczne) |
+| `GET /api/auth/oauth-info` | Info o OAuth |
+
+```bash
+# Sprawdź bez autoryzacji
+curl http://localhost:8080/api/health
+# Oczekiwane: {"status":"ok",...}
+```
+
+---
+
+### 5.5 PKCE (Proof Key for Code Exchange)
+
+**Włączone w konfiguracji:**
+```javascript
+// backend/src/middleware/auth.js
+passport.use(new GoogleStrategy({
+  clientID: process.env.GOOGLE_CLIENT_ID,
+  clientSecret: process.env.GOOGLE_CLIENT_SECRET,
+  callbackURL: process.env.GOOGLE_CALLBACK_URL,
+  pkce: true,    // ← PKCE włączone
+  state: true    // ← CSRF protection
+}, ...));
+```
+
+**Jak działa PKCE:**
+1. **Klient generuje `code_verifier`** - losowy ciąg 43-128 znaków
+2. **Klient oblicza `code_challenge`** = Base64URL(SHA256(code_verifier))
+3. **Klient wysyła `code_challenge`** w żądaniu autoryzacji do Google
+4. **Google zwraca `authorization_code`** po zalogowaniu
+5. **Klient wysyła `code_verifier`** wraz z kodem do tokenu
+6. **Google weryfikuje** - oblicza SHA256(code_verifier) i porównuje z code_challenge
+
+**Po co PKCE?**
+- Chroni przed przechwyceniem authorization code (code interception attack)
+- Nawet jeśli atakujący przechwyci kod, nie może go wymienić na token bez code_verifier
+- Wymagane dla public clients (SPA, mobile), zalecane dla wszystkich
+
+```bash
+# Sprawdź info o OAuth
+curl http://localhost:8080/api/auth/oauth-info | jq
+# Oczekiwane: pkce_enabled: true, pkce_method: "S256"
+```
+
+---
+
+### 5.6 Podsumowanie wymagań OAuth
+
+| Wymaganie | Status | Gdzie |
+|-----------|--------|-------|
+| Backend OAuth 2.0 | ✅ | Google OAuth via Passport.js |
+| Min. 1 endpoint z rolą | ✅ | GET /api/admin/users (admin only) |
+| Min. 4 zabezpieczone endpointy | ✅ | POST posts, like, comments, DELETE posts, admin/* |
+| Min. 1 niezabezpieczony endpoint | ✅ | /health, /ready, /metrics, GET /posts |
+| Frontend + Backend + DB | ✅ | React + Express + PostgreSQL |
+| Authorization server (nie Keycloak) | ✅ | Google OAuth 2.0 |
+| PKCE włączone | ✅ | pkce: true w GoogleStrategy |
+| Docker/k8s | ✅ | Docker + Kubernetes |
+| CI/CD | ✅ | GitHub Actions |
+| Rozbudowana logika biznesowa | ✅ | Posty, komentarze, lajki, role |
+
+---
+
+## 6. Podsumowanie punktacji (Kubernetes)
 
 | Kategoria | Wymaganie | Punkty |
 |-----------|-----------|--------|
@@ -372,11 +513,29 @@ kubectl logs -l app=backend -n social-app | grep -i redis
 | | CRUD + /health | 4.0 |
 | | Trwałość danych | 2.0 |
 | | Dodatkowy komponent (Redis) | 2.0 |
-| **RAZEM** | | **40/40** |
+| **RAZEM Kubernetes** | | **40/40** |
 
 ---
 
-## 6. Czyszczenie
+## 7. Podsumowanie wymagań (OAuth Security)
+
+| Wymaganie | Ocena | Status |
+|-----------|-------|--------|
+| Backend OAuth 2.0 | 3.0 | ✅ |
+| Min. 1 endpoint z rolą | 3.0 | ✅ |
+| Min. 4 zabezpieczone endpointy | 3.0 | ✅ |
+| Min. 1 niezabezpieczony endpoint | 3.0 | ✅ |
+| Frontend + Backend + DB | 3.0 | ✅ |
+| Authorization server skonfigurowany | 3.0 | ✅ |
+| PKCE włączone | 3.0 | ✅ |
+| Docker lub k8s | 4.0+ | ✅ |
+| Rozbudowana logika biznesowa | 4.0+ | ✅ |
+| Nie-Keycloak auth server | 4.0+ | ✅ (Google) |
+| CI/CD | 4.0+ | ✅ |
+
+---
+
+## 8. Czyszczenie
 
 ```bash
 # Usuń klaster k3d

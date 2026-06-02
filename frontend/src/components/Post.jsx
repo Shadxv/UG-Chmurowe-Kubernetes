@@ -51,6 +51,10 @@ const styles = {
     background: '#e3f2fd',
     color: '#1a73e8'
   },
+  deleteButton: {
+    background: '#ffebee',
+    color: '#c62828'
+  },
   commentSection: {
     marginTop: '15px',
     paddingTop: '15px',
@@ -84,13 +88,14 @@ const styles = {
   }
 };
 
-function Post({ post, user, onPostUpdated }) {
+function Post({ post, user, onPostUpdated, onPostDeleted }) {
   const [showComments, setShowComments] = useState(false);
   const [commentText, setCommentText] = useState('');
   const [submitting, setSubmitting] = useState(false);
   const [viewed, setViewed] = useState(false);
 
   const isLiked = post.likes?.some(like => like.userId === user.id);
+  const canDelete = user.role === 'admin' || post.author?.id === user.id;
 
   const handleView = async () => {
     if (viewed) return;
@@ -140,6 +145,16 @@ function Post({ post, user, onPostUpdated }) {
     }
   };
 
+  const handleDelete = async () => {
+    if (!window.confirm('Are you sure you want to delete this post?')) return;
+    try {
+      await api.deletePost(post.id);
+      onPostDeleted(post.id);
+    } catch (err) {
+      console.error('Failed to delete post:', err);
+    }
+  };
+
   const formatDate = (dateStr) => {
     return new Date(dateStr).toLocaleDateString('en-US', {
       month: 'short',
@@ -177,6 +192,14 @@ function Post({ post, user, onPostUpdated }) {
         >
           {showComments ? 'Hide Comments' : 'Comments'}
         </button>
+        {canDelete && (
+          <button
+            style={{ ...styles.button, ...styles.deleteButton }}
+            onClick={handleDelete}
+          >
+            Delete
+          </button>
+        )}
       </div>
 
       {showComments && (

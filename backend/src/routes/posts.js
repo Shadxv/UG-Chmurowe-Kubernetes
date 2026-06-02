@@ -1,7 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const { Post, Comment, Like, User } = require('../models');
-const { requireAuth } = require('../middleware/auth');
+const { requireAuth, requireRole } = require('../middleware/auth');
 const redis = require('../config/redis');
 
 router.get('/', async (req, res) => {
@@ -153,6 +153,32 @@ router.post('/:id/comments', requireAuth, async (req, res) => {
   } catch (err) {
     console.error('Error creating comment:', err);
     res.status(500).json({ error: 'Failed to create comment' });
+  }
+});
+
+router.delete('/:id', requireAuth, async (req, res) => {
+  try {
+    const post = await Post.findByPk(req.params.id);
+    if (!post) {
+      return res.status(404).json({ error: 'Post not found' });
+    }
+
+    const isOwner = post.userId === req.user.id;
+    const isAdmin = req.user.role === 'admin';
+
+    if (!isOwner && !isAdmin) {
+      return res.status(403).json({ error: 'Forbidden - you can only delete your own posts' });
+    }
+
+    await Comment.destroy({ where: { postId: post.id } });
+    await Like.destroy({ where: { postId: post.id } });
+    await redis.del(`post:${post.id}:views`);
+    await post.destroy();
+
+    res.json({ message: 'Post deleted successfully' });
+  } catch (err) {
+    console.error('Error deleting post:', err);
+    res.status(500).json({ error: 'Failed to delete post' });
   }
 });
 
