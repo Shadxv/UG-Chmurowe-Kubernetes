@@ -1,4 +1,3 @@
-# Kamil Sadowski (300829)
 # Social App - Kubernetes Multi-Service Application
 
 Projekt na technologie chmurowe - aplikacja wieloserwisowa uruchamiana w Kubernetes z CI/CD w GitHub Actions.
